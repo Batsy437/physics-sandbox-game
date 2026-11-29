@@ -1,5 +1,7 @@
-// Gravity Yard UI: the toolbar, challenges panel and HUD are plain DOM over
-// the canvas; this file wires them and keeps every label bilingual (CN/EN).
+// The DOM shell around the canvas: toolbar, presets, gravity switch,
+// challenge panel and the HUD. All visible text comes from the STRINGS table
+// below, so the language toggle swaps the whole interface at once.
+
 import { LANG_KEY } from './config.js';
 
 const STRINGS = {
@@ -13,8 +15,10 @@ const STRINGS = {
     resume: '继续',
     reset: '重开',
     sound: '音效',
-    lang: 'EN',
     tools: '工具',
+    presets: '一键搭建',
+    gravity: '重力',
+    challenges: '挑战',
     grab: '抓取',
     ball: '圆球',
     box: '方块',
@@ -22,33 +26,31 @@ const STRINGS = {
     wheel: '轮子',
     bomb: '炸弹',
     erase: '删除',
-    presets: '一键搭建',
     tower: '高塔',
     bridge: '搭桥',
     domino: '多米诺',
     car: '小车',
     clear: '清空',
-    challenges: '挑战',
-    chTower: '推倒高塔',
-    chTowerDesc: '让高塔倒下 4 块',
-    chBridge: '搭桥过河',
-    chBridgeDesc: '让一个球滚过河对岸',
-    chDomino: '多米诺',
-    chDominoDesc: '推倒 6 块多米诺',
-    done: '完成！',
-    gravity: '重力',
     moon: '月球',
     earth: '地球',
     jupiter: '木星',
+    towerName: '推倒高塔',
+    towerDesc: '让高塔倒下 4 块',
+    bridgeName: '搭桥过河',
+    bridgeDesc: '让一个球滚过河对岸',
+    dominoName: '多米诺',
+    dominoDesc: '推倒 6 块多米诺',
     help: '鼠标拖动抓取 · 点击放置零件 · A / D 开小车 · 空格暂停 · R 重开 · 1–7 切换工具',
+    start: '点击或按回车开始',
     paused: '已暂停',
-    start: '点击任意处开始',
     titleLine: '搭起来，再推倒它',
-    driveHint: '按住 A / D 开车',
+    done: '完成！',
+    cleared: '已清空',
+    ready: '开始搭建吧',
   },
   en: {
     title: 'Gravity Yard',
-    subtitle: 'Build it, then knock it down',
+    subtitle: 'Build it up. Knock it down.',
     score: 'Score',
     best: 'Best',
     parts: 'Parts',
@@ -56,8 +58,10 @@ const STRINGS = {
     resume: 'Resume',
     reset: 'Reset',
     sound: 'Sound',
-    lang: '中文',
     tools: 'Tools',
+    presets: 'Build',
+    gravity: 'Gravity',
+    challenges: 'Challenges',
     grab: 'Grab',
     ball: 'Ball',
     box: 'Box',
@@ -65,44 +69,44 @@ const STRINGS = {
     wheel: 'Wheel',
     bomb: 'Bomb',
     erase: 'Erase',
-    presets: 'Build in one click',
     tower: 'Tower',
     bridge: 'Bridge',
     domino: 'Domino',
     car: 'Car',
     clear: 'Clear',
-    challenges: 'Challenges',
-    chTower: 'Topple the tower',
-    chTowerDesc: 'Knock 4 tower blocks down',
-    chBridge: 'Bridge the river',
-    chBridgeDesc: 'Roll a ball across to the far bank',
-    chDomino: 'Domino run',
-    chDominoDesc: 'Topple 6 dominoes',
-    done: 'Done!',
-    gravity: 'Gravity',
     moon: 'Moon',
     earth: 'Earth',
     jupiter: 'Jupiter',
-    help: 'Drag to grab · Click to place parts · A / D to drive · Space to pause · R to reset · 1–7 switch tools',
-    paused: 'PAUSED',
-    start: 'Click anywhere to start',
-    titleLine: 'Build it, then knock it down',
-    driveHint: 'Hold A / D to drive',
+    towerName: 'Topple the tower',
+    towerDesc: 'Knock 4 tower blocks down',
+    bridgeName: 'Bridge the river',
+    bridgeDesc: 'Roll a ball across to the far bank',
+    dominoName: 'Domino run',
+    dominoDesc: 'Tip 6 dominoes over',
+    help: 'Drag to grab · Click to place parts · A / D drive the car · Space pauses · R resets · 1–7 switch tools',
+    start: 'Click or press Enter to play',
+    paused: 'Paused',
+    titleLine: 'Build it up. Knock it down.',
+    done: 'Done!',
+    cleared: 'Cleared',
+    ready: 'Start building',
   },
 };
 
-export function createUI(callbacks) {
-  const $ = (id) => document.getElementById(id);
-  let lang = 'zh';
+function readLang() {
   try {
-    lang = window.localStorage.getItem(LANG_KEY) || 'zh';
-    if (lang !== 'zh' && lang !== 'en') lang = 'zh';
-  } catch { /* storage off */ }
+    return window.localStorage.getItem(LANG_KEY) || 'zh';
+  } catch {
+    return 'zh';
+  }
+}
 
-  function t(key) { return STRINGS[lang][key]; }
+export function makeUI(handlers) {
+  let lang = readLang();
+  const $ = (id) => document.getElementById(id);
+  const t = (key) => STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
 
   function applyLang() {
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     $('game-title').textContent = t('title');
     $('game-subtitle').textContent = t('subtitle');
     $('label-score').textContent = t('score');
@@ -111,86 +115,90 @@ export function createUI(callbacks) {
     $('btn-pause').textContent = t('pause');
     $('btn-reset').textContent = t('reset');
     $('btn-sound').textContent = t('sound');
-    $('btn-lang').textContent = t('lang');
+    $('btn-lang').textContent = lang === 'zh' ? 'EN' : '中文';
     $('tools-title').textContent = t('tools');
     $('presets-title').textContent = t('presets');
-    $('challenges-title').textContent = t('challenges');
     $('label-gravity').textContent = t('gravity');
+    $('challenges-title').textContent = t('challenges');
     $('help-text').textContent = t('help');
     for (const el of document.querySelectorAll('[data-tool]')) {
-      el.querySelector('.tool-name').textContent = t(el.dataset.tool);
+      const name = el.querySelector('.tool-name');
+      if (name) name.textContent = t(el.dataset.tool);
     }
     for (const el of document.querySelectorAll('[data-preset]')) {
-      el.querySelector('.tool-name').textContent = t(el.dataset.preset);
+      const name = el.querySelector('.tool-name');
+      if (name) name.textContent = t(el.dataset.preset);
     }
-    $('btn-clear').querySelector('.tool-name').textContent = t('clear');
-    $('ch-tower-name').textContent = t('chTower');
-    $('ch-tower-desc').textContent = t('chTowerDesc');
-    $('ch-bridge-name').textContent = t('chBridge');
-    $('ch-bridge-desc').textContent = t('chBridgeDesc');
-    $('ch-domino-name').textContent = t('chDomino');
-    $('ch-domino-desc').textContent = t('chDominoDesc');
+    const clearName = $('btn-clear')?.querySelector('.tool-name');
+    if (clearName) clearName.textContent = t('clear');
     for (const el of document.querySelectorAll('[data-grav]')) {
       el.textContent = t(el.dataset.grav);
     }
-    try { window.localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
-  }
-
-  function setTool(tool) {
-    for (const el of document.querySelectorAll('[data-tool]')) {
-      el.classList.toggle('active', el.dataset.tool === tool);
-    }
-  }
-
-  function setGravity(name) {
-    for (const el of document.querySelectorAll('[data-grav]')) {
-      el.classList.toggle('active', el.dataset.grav === name);
-    }
-  }
-
-  function setPaused(paused) {
-    $('btn-pause').textContent = paused ? t('resume') : t('pause');
-  }
-
-  function setSound(enabled) {
-    $('btn-sound').classList.toggle('off', !enabled);
-  }
-
-  function update(state, tool) {
-    $('score').textContent = String(state.score);
-    $('best').textContent = String(state.best);
-    $('parts').textContent = String(state.partsPlaced);
-    setTool(tool);
-    for (const key of ['tower', 'bridge', 'domino']) {
-      const c = state.challenges[key];
-      $(`ch-${key}-fill`).style.width = `${Math.round(c.progress * 100)}%`;
-      $(`ch-${key}-state`).textContent = c.done ? t('done') : `${Math.round(c.progress * 100)}%`;
-      $(`ch-${key}`).classList.toggle('done', c.done);
-    }
+    $('ch-tower-name').textContent = t('towerName');
+    $('ch-tower-desc').textContent = t('towerDesc');
+    $('ch-bridge-name').textContent = t('bridgeName');
+    $('ch-bridge-desc').textContent = t('bridgeDesc');
+    $('ch-domino-name').textContent = t('dominoName');
+    $('ch-domino-desc').textContent = t('dominoDesc');
+    try {
+      window.localStorage.setItem(LANG_KEY, lang);
+    } catch { /* storage off */ }
   }
 
   for (const el of document.querySelectorAll('[data-tool]')) {
-    el.addEventListener('click', () => callbacks.onTool(el.dataset.tool));
+    el.addEventListener('click', () => handlers.onTool(el.dataset.tool));
   }
   for (const el of document.querySelectorAll('[data-preset]')) {
-    el.addEventListener('click', () => callbacks.onPreset(el.dataset.preset));
+    el.addEventListener('click', () => handlers.onPreset(el.dataset.preset));
   }
   for (const el of document.querySelectorAll('[data-grav]')) {
-    el.addEventListener('click', () => callbacks.onGravity(el.dataset.grav));
+    el.addEventListener('click', () => handlers.onGravity(el.dataset.grav));
   }
-  $('btn-clear').addEventListener('click', callbacks.onClear);
-  $('btn-pause').addEventListener('click', callbacks.onPause);
-  $('btn-reset').addEventListener('click', callbacks.onReset);
-  $('btn-sound').addEventListener('click', callbacks.onSound);
+  $('btn-clear').addEventListener('click', handlers.onClear);
+  $('btn-pause').addEventListener('click', handlers.onPause);
+  $('btn-reset').addEventListener('click', handlers.onReset);
+  $('btn-sound').addEventListener('click', handlers.onSound);
   $('btn-lang').addEventListener('click', () => {
     lang = lang === 'zh' ? 'en' : 'zh';
     applyLang();
-    callbacks.onLang(lang);
+    handlers.onLang(lang);
   });
 
   applyLang();
+
   return {
-    t, applyLang, update, setTool, setGravity, setPaused, setSound,
+    t,
     get lang() { return lang; },
+    applyLang,
+    setTool(name) {
+      for (const el of document.querySelectorAll('[data-tool]')) {
+        el.classList.toggle('active', el.dataset.tool === name);
+      }
+    },
+    setGravity(name) {
+      for (const el of document.querySelectorAll('[data-grav]')) {
+        el.classList.toggle('active', el.dataset.grav === name);
+      }
+    },
+    setPaused(paused) {
+      $('btn-pause').textContent = paused ? t('resume') : t('pause');
+    },
+    setSound(on) {
+      $('btn-sound').classList.toggle('off', !on);
+    },
+    update(state) {
+      $('score').textContent = String(state.score);
+      $('best').textContent = String(Math.max(state.best, state.score));
+      $('parts').textContent = String(state.parts);
+      for (const key of ['tower', 'bridge', 'domino']) {
+        const c = state.challenges[key];
+        const fill = $(`ch-${key}-fill`);
+        const st = $(`ch-${key}-state`);
+        const box = $(`ch-${key}`);
+        if (fill) fill.style.width = `${Math.round(c.prog * 100)}%`;
+        if (st) st.textContent = c.done ? t('done') : `${Math.round(c.prog * 100)}%`;
+        if (box) box.classList.toggle('done', c.done);
+      }
+    },
   };
 }
