@@ -1,64 +1,51 @@
-// The screenshot scenes behind ?shot=tower|bridge|domino|phone. Each one plays
-// the real physics forward from a fresh world for a fixed number of steps,
-// so the frame is what a short session really looks like and the same seed
-// always gives the same frame.
-import { FIELD, STEP } from './config.js';
-import { createCircle } from './physics.js';
-import { MATERIALS } from './config.js';
+// Screenshot staging: instead of running the live loop, `?shot=<name>` builds
+// a scene, lets the physics run a fixed number of steps, and leaves the game
+// frozen mid-action for the screenshot driver, which waits for
+// window.__shotReady. The scenes are the ones the bounty asks to see: a
+// structure mid-collapse, a vehicle mid-crossing, a domino chain mid-topple.
 
-function stepN(world, n, drive = 0) {
-  for (let i = 0; i < n; i++) {
-    if (drive !== 0 && world.car) {
-      for (const w of [world.car.wheelL, world.car.wheelR]) {
-        if (w) w.av += (drive * 11 - w.av) * 0.2;
-      }
-      // A small engine push as well as the spinning wheels: the wheels alone
-      // slip on the plank lips and the car would crawl.
-      world.car.chassis.vx += drive * 240 * STEP;
-    }
-    world.step();
-  }
-}
+import { GAP, MATS, VIEW } from './config.js';
+import { makeBody } from './engine.js';
 
-/**
- * Set `world` to the named scene and return the screen to draw over it.
- * Any unknown name stages the tower scene.
- */
-export function stageShot(name, world) {
+export function stageScene(name, world) {
   const engine = world.engine;
+  if (name === 'tower') {
+    world.buildDefault();
+    // A heavy steel wrecking ball, already flying at the tower's midriff.
+    const ball = makeBody({
+      shape: 'circle', x: 90, y: VIEW.groundY - 130, r: 26,
+      density: MATS.steel.density, rest: MATS.steel.rest, fric: MATS.steel.fric,
+      mat: 'steel', color: '#5f6d84', tag: 'ball',
+    });
+    ball.vx = 720;
+    ball.vy = -60;
+    engine.add(ball);
+    return { steps: 52, drive: 0 };
+  }
   if (name === 'bridge') {
-    world.reset();
-    world.clearDynamic();
-    world.buildBridge();
-    world.buildCar(320, FIELD.groundY);
-    // A ball waiting on the left bank, ready to roll across.
-    engine.add(createCircle(500, 300, 22, {
-      density: MATERIALS.rubber.density, restitution: MATERIALS.rubber.restitution,
-      friction: MATERIALS.rubber.friction, material: 'rubber', color: '#f2c94c', label: 'ball',
-    }));
-    stepN(world, 115, 1); // the car is mid-bridge, over the river
-    return { screen: 'play' };
+    world.buildDefault();
+    // The car drives itself right: caught mid-river after a short run-up.
+    return { steps: 62, drive: 1 };
   }
   if (name === 'domino') {
-    world.reset();
-    world.clearDynamic();
-    world.buildDomino(880);
-    const first = world.dominoBlocks[0];
-    if (first) { first.av = 2.2; first.vx = 70; }
-    stepN(world, 84); // the chain is mid-topple
-    return { screen: 'play' };
+    world.buildDefault();
+    // Lean the first domino just past its balance point and let gravity
+    // run the chain.
+    const first = engine.bodies.find((b) => b.tag === 'domino' && !b.dead);
+    if (first) {
+      // Wake it first: a sleeping domino ignores a preset spin.
+      // A preset lean alone gets corrected back by the ground contact,
+      // so shove it over hard with a fast spin.
+      first.sleep = false;
+      first.sleepT = 0;
+      first.rot = 0.05;
+      first.av = 6;
+      first.vx = 100;
+    }
+    return { steps: 58, drive: 0 };
   }
-  // 'tower' and 'phone': a steel wrecking ball drops onto the tower.
-  world.reset();
-  const ball = engine.add(createCircle(240, 90, 30, {
-    density: MATERIALS.steel.density, restitution: MATERIALS.steel.restitution,
-    friction: MATERIALS.steel.friction, material: 'steel', color: '#8d9bb0', label: 'ball',
-  }));
-  if (ball) ball.vy = 120;
-  engine.add(createCircle(1050, 200, 24, {
-    density: MATERIALS.rubber.density, restitution: MATERIALS.rubber.restitution,
-    friction: MATERIALS.rubber.friction, material: 'rubber', color: '#4fc3f7', label: 'ball',
-  }));
-  stepN(world, 78); // the tower is mid-collapse
-  return { screen: 'play' };
+  // 'phone' and anything else: the untouched default scene, for the layout.
+  world.buildDefault();
+  void GAP;
+  return { steps: 0, drive: 0 };
 }
