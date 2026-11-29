@@ -1,297 +1,325 @@
-// Gravity Yard world: the static ground, the preset builds (tower, bridge,
-// domino row, car), the three challenges, the score, and the particles
-// that fly when things hit hard or a bomb goes off.
-import { FIELD, MATERIALS, STEP } from './config.js';
-import { createBox, createCircle, createEngine, createJoint, wakeBody } from './physics.js';
+// Gravity Yard world: the static ground with its river gap, the preset builds
+// (tower, bridge, domino row, car), the three scored challenges, the score,
+// and the particles that fly when things hit hard or a bomb goes off.
 
-export const GAP = { x0: 560, x1: 720 }; // the river gap in the ground
+import { GAP, MATS, MAX_BODIES, STEP, VIEW } from './config.js';
+import { makeBody, makeAnchor, makeEngine, makePin, wakeBody } from './engine.js';
 
 function mat(name) {
-  const m = MATERIALS[name];
-  return { density: m.density, restitution: m.restitution, friction: m.friction, material: name, color: m.color };
+  const m = MATS[name];
+  return { density: m.density, rest: m.rest, fric: m.fric, mat: name, color: m.color };
 }
 
-export function createWorld(random) {
-  const engine = createEngine();
+export function makeWorld(rng) {
+  const engine = makeEngine();
   const state = {
     time: 0,
     score: 0,
     best: 0,
-    partsPlaced: 0,
+    parts: 0,
     hits: 0,
     particles: [],
     flashes: [],
-    challenges: {
-      tower: { done: false, progress: 0, label: 'tower' },
-      bridge: { done: false, progress: 0, label: 'bridge' },
-      domino: { done: false, progress: 0, label: 'domino' },
-    },
     events: [],
+    challenges: {
+      tower: { done: false, prog: 0, label: 'tower' },
+      bridge: { done: false, prog: 0, label: 'bridge' },
+      domino: { done: false, prog: 0, label: 'domino' },
+    },
   };
   let towerBlocks = [];
-  let dominoBlocks = [];
-  let bridgePlanks = [];
-  let leftGround = null;
-  let rightGround = null;
+  let dominoes = [];
   let car = null;
-  let ballCrossed = false;
+  let lastHits = 0;
 
-  function ground() {
-    // Left ground, right ground, and the pit walls under the gap.
-    leftGround = engine.add(createBox(GAP.x0 / 2 - 40, FIELD.groundY + 50, GAP.x0 + 80, 100, { static: true, material: 'stone', color: '#5a4632', label: 'ground' }));
-    rightGround = engine.add(createBox((FIELD.width + GAP.x1) / 2 + 40, FIELD.groundY + 50, FIELD.width - GAP.x1 + 80, 100, { static: true, material: 'stone', color: '#5a4632', label: 'ground' }));
-    engine.add(createBox(GAP.x0 - 8, FIELD.groundY + 90, 16, 180, { static: true, material: 'stone', color: '#4a3828', label: 'pit' }));
-    engine.add(createBox(GAP.x1 + 8, FIELD.groundY + 90, 16, 180, { static: true, material: 'stone', color: '#4a3828', label: 'pit' }));
-    engine.add(createBox(FIELD.width / 2, FIELD.groundY + 130, FIELD.width, 40, { static: true, material: 'stone', color: '#3a2d20', label: 'pitfloor' }));
-    // Side walls so nothing escapes sideways.
-    engine.add(createBox(-20, FIELD.height / 2, 40, FIELD.height, { static: true, material: 'stone', color: '#2a3040', label: 'wall' }));
-    engine.add(createBox(FIELD.width + 20, FIELD.height / 2, 40, FIELD.height, { static: true, material: 'stone', color: '#2a3040', label: 'wall' }));
+  function addGround() {
+    const g = { ...mat('stone'), fixed: true, shape: 'rect' };
+    // Left bank, right bank, riverbed, and the two side walls.
+    engine.add(makeBody({ ...g, x: GAP.x0 / 2, y: VIEW.groundY + 50, w: GAP.x0, h: 100, tag: 'ground' }));
+    engine.add(makeBody({ ...g, x: (GAP.x1 + VIEW.w) / 2, y: VIEW.groundY + 50, w: VIEW.w - GAP.x1, h: 100, tag: 'ground' }));
+    engine.add(makeBody({ ...g, x: (GAP.x0 + GAP.x1) / 2, y: GAP.bedY + 10, w: GAP.x1 - GAP.x0, h: 20, tag: 'riverbed' }));
+    engine.add(makeBody({ ...g, x: -12, y: VIEW.h / 2, w: 24, h: VIEW.h, tag: 'wall' }));
+    engine.add(makeBody({ ...g, x: VIEW.w + 12, y: VIEW.h / 2, w: 24, h: VIEW.h, tag: 'wall' }));
   }
 
-  function spawnParticles(x, y, count, color, speed = 260) {
-    for (let i = 0; i < count; i++) {
-      const a = random.range(0, Math.PI * 2);
-      const v = random.range(speed * 0.3, speed);
+  function spawn(body) {
+    if (engine.bodies.length >= MAX_BODIES) return null;
+    engine.add(body);
+    state.parts++;
+    return body;
+  }
+
+  function burst(x, y, color, n, speed) {
+    for (let i = 0; i < n; i++) {
+      const a = rng.range(0, Math.PI * 2);
+      const v = rng.range(speed * 0.3, speed);
       state.particles.push({
-        x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120,
-        life: random.range(0.35, 0.8), max: 0.8, color, size: random.range(2, 6),
+        x, y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - speed * 0.4,
+        life: rng.range(0.4, 0.9),
+        max: 0.9,
+        size: rng.range(2, 5),
+        color,
       });
     }
-    if (state.particles.length > 240) state.particles.splice(0, state.particles.length - 240);
+    if (state.particles.length > 400) state.particles.splice(0, state.particles.length - 400);
   }
 
-  function addScore(points, why) {
-    state.score += points;
-    state.events.push({ kind: 'score', points, why, at: state.time });
-    if (state.events.length > 40) state.events.shift();
-  }
+  const world = {
+    engine,
+    state,
+    rng,
+    car: null,
 
-  function buildTower(cx = 240) {
-    const blocks = [];
-    const w = 84, h = 34;
-    for (let row = 0; row < 6; row++) {
-      const y = FIELD.groundY - h / 2 - row * h;
-      const offset = row % 2 === 0 ? 0 : 0;
-      const b = engine.add(createBox(cx + offset, y, w, h, { ...mat(row % 2 ? 'wood' : 'steel'), label: 'tower' }));
-      if (b) blocks.push(b);
-    }
-    // A flat cap on top: a ball crown rolls off at the slightest lean,
-    // a wide cap just sits there.
-    const crown = engine.add(createBox(cx, FIELD.groundY - 6 * 34 - 10, 100, 20, { ...mat('wood'), label: 'tower' }));
-    if (crown) blocks.push(crown);
-    towerBlocks = blocks;
-    return blocks;
-  }
+    reset() {
+      engine.bodies = [];
+      engine.joints = [];
+      engine.hits = 0;
+      state.time = 0;
+      state.score = 0;
+      state.parts = 0;
+      state.hits = 0;
+      state.particles = [];
+      state.flashes = [];
+      state.events = [];
+      state.challenges.tower = { done: false, prog: 0, label: 'tower' };
+      state.challenges.bridge = { done: false, prog: 0, label: 'bridge' };
+      state.challenges.domino = { done: false, prog: 0, label: 'domino' };
+      towerBlocks = [];
+      dominoes = [];
+      car = null;
+      this.car = null;
+      lastHits = 0;
+      addGround();
+    },
 
-  function buildDomino(x0 = 880) {
-    const blocks = [];
-    for (let i = 0; i < 8; i++) {
-      const b = engine.add(createBox(x0 + i * 42, FIELD.groundY - 42, 14, 84, { ...mat('wood'), label: 'domino' }));
-      if (b) blocks.push(b);
-    }
-    dominoBlocks = blocks;
-    return blocks;
-  }
-
-  function buildBridge() {
-    // Five static planks tiled across the river: a pinned plank chain
-    // sagged and twisted under its own weight (the joint solver cannot
-    // hold an over-constrained chain flat), so the preset bridge is
-    // terrain, like the ground. The player can still lay their own
-    // planks across the gap with the plank tool — those are dynamic and
-    // sag for real. Static planks never touch each other in the solver
-    // (static-static pairs are skipped), so they tile cleanly.
-    const planks = [];
-    const span = GAP.x1 - GAP.x0 + 40;
-    const n = 5;
-    for (let i = 0; i < n; i++) {
-      const x = GAP.x0 - 10 + (span / n) * (i + 0.5);
-      // Deck flush with the ground (tops at groundY): a raised deck is a
-      // 16 px step the car's wheels cannot climb, so the car stalled at
-      // the bridge's edge. The deck still spans the pit below.
-      const p = engine.add(createBox(x, FIELD.groundY + 8, span / n, 16, { static: true, ...mat('wood'), label: 'bridge' }));
-      if (p) planks.push(p);
-    }
-    bridgePlanks = planks;
-    return planks;
-  }
-
-  function buildCar(x = 420, y = FIELD.groundY) {
-    const chassis = engine.add(createBox(x, y - 52, 110, 30, { ...mat('steel'), label: 'car' }));
-    const cabin = engine.add(createBox(x - 8, y - 82, 56, 30, { ...mat('glass'), label: 'car' }));
-    const wheelL = engine.add(createCircle(x - 36, y - 22, 20, { ...mat('rubber'), label: 'wheel' }));
-    const wheelR = engine.add(createCircle(x + 36, y - 22, 20, { ...mat('rubber'), label: 'wheel' }));
-    if (!chassis || !wheelL || !wheelR) return null;
-    engine.addJoint(createJoint(chassis, wheelL, -36, 12, 0, 0, 0));
-    engine.addJoint(createJoint(chassis, wheelR, 36, 12, 0, 0, 0));
-    if (cabin) engine.addJoint(createJoint(chassis, cabin, -8, -15, 0, 15, 0));
-    car = { chassis, cabin, wheelL, wheelR };
-    return car;
-  }
-
-  function buildPlayground() {
-    buildTower(240);
-    buildDomino(880);
-    buildBridge();
-    buildCar(420, FIELD.groundY);
-    // A few loose balls to play with, dropped on empty ground clear of the
-    // tower, the bridge and the domino row so they cannot set anything off.
-    engine.add(createCircle(100, 200, 24, { ...mat('rubber'), color: '#f2c94c', label: 'ball' }));
-    engine.add(createCircle(160, 120, 18, { ...mat('rubber'), color: '#4fc3f7', label: 'ball' }));
-    engine.add(createCircle(780, 180, 26, { ...mat('rubber'), color: '#9b7ede', label: 'ball' }));
-  }
-
-  function reset() {
-    engine.clear();
-    state.time = 0;
-    state.score = 0;
-    state.partsPlaced = 0;
-    state.hits = 0;
-    state.particles.length = 0;
-    state.flashes.length = 0;
-    state.events.length = 0;
-    towerBlocks = [];
-    dominoBlocks = [];
-    bridgePlanks = [];
-    car = null;
-    ballCrossed = false;
-    for (const c of Object.values(state.challenges)) { c.done = false; c.progress = 0; }
-    ground();
-    buildPlayground();
-  }
-
-  function clearDynamic() {
-    for (const b of [...engine.bodies]) {
-      if (!b.static) engine.remove(b);
-    }
-    for (const j of [...engine.joints]) j.dead = true;
-    towerBlocks = [];
-    dominoBlocks = [];
-    bridgePlanks = [];
-    car = null;
-    ballCrossed = false;
-    for (const c of Object.values(state.challenges)) { c.done = false; c.progress = 0; }
-  }
-
-  function explode(x, y) {
-    const R = 280;
-    for (const b of engine.bodies) {
-      if (b.static || b.dead) continue;
-      const dx = b.x - x, dy = b.y - y;
-      const d = Math.hypot(dx, dy);
-      if (d < R && d > 1) {
-        wakeBody(b);
-        const force = 900 * (1 - d / R) + 250;
-        b.vx += (dx / d) * force;
-        b.vy += (dy / d) * force - 200;
-        b.av += (Math.random() - 0.5) * 6;
+    clearDynamic() {
+      for (const b of [...engine.bodies]) {
+        if (!b.fixed) engine.remove(b);
       }
-    }
-    spawnParticles(x, y, 42, '#ff9a3c', 520);
-    spawnParticles(x, y, 24, '#f2c94c', 380);
-    spawnParticles(x, y, 18, '#e5534b', 300);
-    state.flashes.push({ x, y, r: 30, life: 0.35, max: 0.35 });
-    state.events.push({ kind: 'boom', at: state.time });
-  }
+      engine.joints = [];
+      towerBlocks = [];
+      dominoes = [];
+      car = null;
+      this.car = null;
+      state.challenges.tower = { done: false, prog: 0, label: 'tower' };
+      state.challenges.bridge = { done: false, prog: 0, label: 'bridge' };
+      state.challenges.domino = { done: false, prog: 0, label: 'domino' };
+    },
 
-  function checkChallenges() {
-    // Tower: blocks that have moved far from their start or fallen.
-    if (towerBlocks.length > 0 && !state.challenges.tower.done) {
-      let fallen = 0;
-      for (const b of towerBlocks) {
-        if (b.dead) { fallen++; continue; }
-        if (Math.abs(b.angle) > 0.6 || b.y > FIELD.groundY - 40) fallen++;
+    buildTower(cx) {
+      const w = 96;
+      const h = 26;
+      const base = VIEW.groundY;
+      const blocks = [];
+      for (let i = 0; i < 6; i++) {
+        const b = spawn(makeBody({
+          shape: 'rect', x: cx, y: base - h / 2 - i * h,
+          w, h, ...mat(i % 2 === 0 ? 'wood' : 'steel'), tag: 'tower',
+        }));
+        if (b) blocks.push(b);
       }
-      state.challenges.tower.progress = Math.min(1, fallen / 4);
-      if (fallen >= 4) {
-        state.challenges.tower.done = true;
-        addScore(150, 'tower');
-        state.events.push({ kind: 'challenge', which: 'tower', at: state.time });
+      const cap = spawn(makeBody({
+        shape: 'rect', x: cx, y: base - 6 * h - 7,
+        w: 120, h: 14, ...mat('wood'), tag: 'tower',
+      }));
+      if (cap) blocks.push(cap);
+      towerBlocks = blocks;
+      return blocks;
+    },
+
+    buildBridge() {
+      // Six planks chained with pin joints, ends anchored to the banks:
+      // a bridge that sags a little, holds a car, and can be blown apart.
+      const n = 6;
+      const span = GAP.x1 - GAP.x0;
+      const plankLen = span / (n - 1) + 26;
+      const y = VIEW.groundY - 7;
+      const planks = [];
+      for (let i = 0; i < n; i++) {
+        const x = GAP.x0 + (span * i) / (n - 1);
+        const p = spawn(makeBody({
+          shape: 'rect', x, y, w: plankLen, h: 14, ...mat('wood'), tag: 'plank', fixed: true,
+        }));
+        if (p) planks.push(p);
       }
+      for (let i = 0; i + 1 < planks.length; i++) {
+        const a = planks[i];
+        const b = planks[i + 1];
+        // The planks overlap: keep the two pinned ends their built distance
+        // apart instead of yanking them together.
+        const rest = (b.x - b.w / 2) - (a.x + a.w / 2);
+        engine.addJoint(makePin(a, b, a.w / 2, 0, -b.w / 2, 0, Math.abs(rest)));
+      }
+      // Skip-one pins turn the chain into a truss: without them the deck
+      // folds at every joint and sags halfway to the riverbed.
+      for (let i = 0; i + 2 < planks.length; i++) {
+        const a = planks[i];
+        const b = planks[i + 2];
+        const rest = (b.x - b.w / 2) - (a.x + a.w / 2);
+        engine.addJoint(makePin(a, b, a.w / 2, 0, -b.w / 2, 0, Math.abs(rest)));
+      }
+      if (planks.length > 0) {
+        const first = planks[0];
+        const last = planks[planks.length - 1];
+        // Anchor each end exactly where that plank's end already is: an
+        // anchor stretched even a few pixels whips the whole chain.
+        engine.addJoint(makeAnchor(first, -first.w / 2, 0, first.x - first.w / 2, y));
+        engine.addJoint(makeAnchor(last, last.w / 2, 0, last.x + last.w / 2, y));
+      }
+      return planks;
+    },
+
+    buildDomino(x0) {
+      const row = [];
+      for (let i = 0; i < 10; i++) {
+        const d = spawn(makeBody({
+          shape: 'rect', x: x0 + i * 30, y: VIEW.groundY - 32,
+          w: 16, h: 64, ...mat('wood'), tag: 'domino',
+        }));
+        if (d) row.push(d);
+      }
+      dominoes = row;
+      return row;
+    },
+
+    buildCar(x, y) {
+      const gy = y ?? VIEW.groundY;
+      const chassis = spawn(makeBody({
+        shape: 'rect', x, y: gy - 34, w: 118, h: 24, ...mat('steel'), tag: 'car',
+      }));
+      const cabin = spawn(makeBody({
+        shape: 'rect', x: x - 6, y: gy - 58, w: 62, h: 26, ...mat('rubber'), tag: 'car',
+      }));
+      const wheelL = spawn(makeBody({
+        shape: 'circle', x: x - 38, y: gy - 22, r: 22, ...mat('rubber'), color: '#333a48', tag: 'wheel',
+      }));
+      const wheelR = spawn(makeBody({
+        shape: 'circle', x: x + 38, y: gy - 22, r: 22, ...mat('rubber'), color: '#333a48', tag: 'wheel',
+      }));
+      if (!chassis || !wheelL || !wheelR) return null;
+      engine.addJoint(makePin(chassis, wheelL, -38, 12, 0, 0));
+      engine.addJoint(makePin(chassis, wheelR, 38, 12, 0, 0));
+      if (cabin) engine.addJoint(makePin(chassis, cabin, -6, -12, 0, 13));
+      car = { chassis, cabin, wheelL, wheelR };
+      this.car = car;
+      return car;
+    },
+
+    buildDefault() {
+    // Ground first: two fixed banks with the river gap between them.
+    // Without these, every body is in free fall through the floor.
+    // Only add it once: reset() calls buildDefault again on a world
+    // that already has its banks.
+    if (!engine.bodies.some((b) => b.tag === 'ground')) {
+      const leftBank = makeBody({ shape: 'rect', x: GAP.x0 / 2, y: VIEW.groundY + 50, w: GAP.x0, h: 100, fixed: true, density: 0.0022, rest: 0.04, fric: 0.65, mat: 'stone', tag: 'ground' });
+      const rightBank = makeBody({ shape: 'rect', x: (GAP.x1 + 1280) / 2, y: VIEW.groundY + 50, w: 1280 - GAP.x1, h: 100, fixed: true, density: 0.0022, rest: 0.04, fric: 0.65, mat: 'stone', tag: 'ground' });
+      engine.add(leftBank);
+      engine.add(rightBank);
     }
-    // Bridge: a ball or wheel that started left of the gap crosses it above
-    // the pit floor. (A ball merely spawned right of the gap does not count.)
-    if (!state.challenges.bridge.done && !ballCrossed) {
-      for (const b of engine.bodies) {
-        if (b.static || b.dead) continue;
-        if (b.label === 'ball' || b.label === 'wheel') {
-          if (b.x < GAP.x0 - 10) b.wasLeft = true;
-          // y < groundY + 30: on the deck or flying over it. A ball in
-          // the pit sits at y > 650, so it does not count. (The old
-          // groundY - 30 cut-off was above the deck itself: a wheel
-          // rolling on the deck sits at y ~ 600 and never counted.)
-          if (b.wasLeft && b.x > GAP.x1 + 10 && b.y < FIELD.groundY + 30) {
-            ballCrossed = true;
-            state.challenges.bridge.done = true;
-            state.challenges.bridge.progress = 1;
-            addScore(200, 'bridge');
-            state.events.push({ kind: 'challenge', which: 'bridge', at: state.time });
+      // Layout, left to right: tower, car with a clear run to the bridge,
+      // the bridge over the river, the domino row, then loose balls — nothing
+      // overlaps anything else at spawn.
+      this.buildTower(330);
+      this.buildBridge();
+      this.buildDomino(800);
+      this.buildCar(480);
+      const colors = ['#e5534b', '#f2c94c', '#4fc3f7'];
+      for (let i = 0; i < 3; i++) {
+        spawn(makeBody({
+          shape: 'circle', x: 1120 + i * 52, y: VIEW.groundY - 24 - i * 8,
+          r: 22, ...mat('rubber'), color: colors[i], tag: 'ball',
+        }));
+      }
+    },
+
+    explode(x, y) {
+      engine.explode(x, y, 190, 620);
+      burst(x, y, '#ffb703', 26, 420);
+      burst(x, y, '#ef476f', 14, 300);
+      state.flashes.push({ x, y, r: 30, life: 0.25, max: 0.25 });
+    },
+
+    step() {
+      engine.step(STEP);
+      state.time += STEP;
+      // Collision sounds: count fresh hard hits since the last step.
+      if (engine.hits > lastHits) {
+        state.hits = engine.hits;
+        state.events.push({ kind: 'hit', at: state.time });
+        lastHits = engine.hits;
+      }
+      // Particles.
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const p = state.particles[i];
+        p.life -= STEP;
+        p.vy += 900 * STEP;
+        p.x += p.vx * STEP;
+        p.y += p.vy * STEP;
+        if (p.life <= 0 || p.y > VIEW.h) state.particles.splice(i, 1);
+      }
+      for (let i = state.flashes.length - 1; i >= 0; i--) {
+        const f = state.flashes[i];
+        f.life -= STEP;
+        f.r += 500 * STEP;
+        if (f.life <= 0) state.flashes.splice(i, 1);
+      }
+      this.updateChallenges();
+    },
+
+    drive(dir) {
+    if (!this.car) return;
+    for (const w of this.engine.bodies) {
+      if (w.tag === 'wheel' && !w.dead) w.av += dir * 2.5;
+    }
+  },
+
+    updateChallenges() {
+      // Tower: a block counts as toppled when it tips over or slides away.
+      if (towerBlocks.length > 0) {
+        let toppled = 0;
+        for (const b of towerBlocks) {
+          if (b.dead) { toppled++; continue; }
+          const tipped = Math.abs(b.rot) > 0.65;
+          const moved = Math.hypot(b.x - b.homeX, b.y - b.homeY) > 70;
+          if (tipped || moved) toppled++;
+        }
+        const c = state.challenges.tower;
+        c.prog = Math.min(1, toppled / 4);
+        if (!c.done && toppled >= 4) this.complete('tower', 150);
+      }
+      // Bridge: a ball or wheel born on the left bank ends up on the right.
+      if (!state.challenges.bridge.done) {
+        for (const b of engine.bodies) {
+          if (b.dead || b.fixed || b.shape !== 'circle') continue;
+          if ((b.tag === 'ball' || b.tag === 'wheel') && b.bornX < GAP.x0 && b.x > GAP.x1 && b.y < VIEW.groundY + 30) {
+            this.complete('bridge', 200);
             break;
           }
         }
       }
-      if (!state.challenges.bridge.done) {
-        let spanning = 0;
-        for (const p of bridgePlanks) {
-          if (!p.dead && Math.abs(p.angle) < 0.35 && p.x > GAP.x0 - 20 && p.x < GAP.x1 + 20) spanning++;
+      // Domino: count the fallen pieces of the row.
+      if (dominoes.length > 0) {
+        let fallen = 0;
+        for (const d of dominoes) {
+          if (d.dead || Math.abs(d.rot) > 0.6) fallen++;
         }
-        state.challenges.bridge.progress = Math.min(0.9, spanning / 5 * 0.9);
+        const c = state.challenges.domino;
+        c.prog = Math.min(1, fallen / 6);
+        if (!c.done && fallen >= 6) this.complete('domino', 150);
       }
-    }
-    // Domino: blocks that have tipped over.
-    if (dominoBlocks.length > 0 && !state.challenges.domino.done) {
-      let tipped = 0;
-      for (const b of dominoBlocks) {
-        if (b.dead || Math.abs(b.angle) > 0.5) tipped++;
-      }
-      state.challenges.domino.progress = Math.min(1, tipped / 6);
-      if (tipped >= 6) {
-        state.challenges.domino.done = true;
-        addScore(150, 'domino');
-        state.events.push({ kind: 'challenge', which: 'domino', at: state.time });
-      }
-    }
-  }
+    },
 
-  let lastHitAt = 0;
-  function onContact(c) {
-    const now = state.time;
-    const rvx = c.b.vx - c.a.vx, rvy = c.b.vy - c.a.vy;
-    const speed = Math.abs(rvx * c.nx + rvy * c.ny);
-    if (speed > 260 && now - lastHitAt > 0.06) {
-      lastHitAt = now;
-      state.hits++;
-      const n = Math.min(10, Math.floor(speed / 120));
-      spawnParticles(c.px, c.py, n, '#ffffff', 180);
-    }
-  }
-
-  function step() {
-    engine.step(STEP, onContact);
-    state.time += STEP;
-    for (let i = state.particles.length - 1; i >= 0; i--) {
-      const p = state.particles[i];
-      p.life -= STEP;
-      p.vy += 900 * STEP;
-      p.x += p.vx * STEP;
-      p.y += p.vy * STEP;
-      if (p.life <= 0) state.particles.splice(i, 1);
-    }
-    for (let i = state.flashes.length - 1; i >= 0; i--) {
-      const f = state.flashes[i];
-      f.life -= STEP;
-      f.r += 900 * STEP;
-      if (f.life <= 0) state.flashes.splice(i, 1);
-    }
-    checkChallenges();
-  }
-
-  reset();
-  return {
-    engine, state, reset, clearDynamic, explode, buildTower, buildDomino, buildBridge, buildCar,
-    spawnParticles, addScore, step,
-    get car() { return car; },
-    get towerBlocks() { return towerBlocks; },
-    get dominoBlocks() { return dominoBlocks; },
+    complete(key, points) {
+      const c = state.challenges[key];
+      if (c.done) return;
+      c.done = true;
+      c.prog = 1;
+      state.score += points;
+      if (state.score > state.best) state.best = state.score;
+      state.events.push({ kind: 'challenge', key, at: state.time });
+    },
   };
+  return world;
 }
