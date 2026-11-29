@@ -1,50 +1,65 @@
-// Gravity Yard — every tuning number and colour in one place.
-// The playfield is a fixed 1280x720 logical area; the renderer scales it to
-// the window, so no rule below depends on the screen size.
-export const FIELD = { width: 1280, height: 720, groundY: 620 };
+// Gravity Yard — every tuning number lives here, so the engine, the world
+// and the renderer all agree on the size of the yard and the feel of gravity.
+// The play field is a fixed 1280x720 logical area; the renderer scales it to
+// fit any window, so no rule below depends on the screen size.
 
-/** The simulation's fixed step, in seconds: 60 updates a second. */
+export const VIEW = { w: 1280, h: 720, groundY: 620 };
+
+// The river gap cut into the ground: nothing solid between x0 and x1 until
+// the riverbed, 80 px below the ground line.
+export const GAP = { x0: 560, x1: 720, bedY: 700 };
+
+/** Fixed simulation step, in seconds: 60 updates a second. */
 export const STEP = 1 / 60;
 /** Substeps per fixed step, for stiffer stacks. */
 export const SUBSTEPS = 2;
-/** Contact solver iterations per substep. */
-export const ITERATIONS = 32;
-/** Joint (pin / distance) solver iterations per substep. */
-export const JOINT_ITERATIONS = 16;
+/** Velocity-solver passes per substep. */
+export const VEL_ITERS = 20;
+/** Joint-solver passes per substep. */
+export const JOINT_ITERS = 10;
+/** How hard the solver pushes overlapping bodies apart (0..1). */
+export const BAUMGARTE = 0;
+/** Overlap smaller than this is tolerated, not corrected. */
+export const SLOP = 0.5;
+/** A body slower than this, for this long, falls asleep. */
+export const SLEEP_SPEED = 10;
+export const SLEEP_TIME = 0.1;
+
+/** Most bodies that can exist at once; spawning stops past this. */
+export const MAX_BODIES = 170;
 
 export const GRAVITY = {
-  moon: { x: 0, y: 480, label: 'moon' },
-  earth: { x: 0, y: 1400, label: 'earth' },
-  jupiter: { x: 0, y: 2600, label: 'jupiter' },
+  moon: { x: 0, y: 520, label: 'moon' },
+  earth: { x: 0, y: 1500, label: 'earth' },
+  jupiter: { x: 0, y: 2800, label: 'jupiter' },
 };
 
-/** Most bodies that can exist at once; the world stops spawning past this. */
-export const MAX_BODIES = 160;
-
-export const MATERIALS = {
-  wood: { density: 0.0012, restitution: 0.08, friction: 0.55, color: '#c98a4b', dark: '#a06a32', light: '#e0aa6e' },
-  steel: { density: 0.0028, restitution: 0.18, friction: 0.3, color: '#8d9bb0', dark: '#66748a', light: '#b3c0d4' },
-  rubber: { density: 0.0009, restitution: 0.72, friction: 0.85, color: '#e5534b', dark: '#b23a33', light: '#ff7a6e' },
-  stone: { density: 0.0022, restitution: 0.05, friction: 0.7, color: '#9a938a', dark: '#6f6862', light: '#bdb5ab' },
-  glass: { density: 0.001, restitution: 0.35, friction: 0.2, color: '#7fd4d1', dark: '#4ea8a5', light: '#a9e8e5' },
+/** Material table: density, bounce, grip and the colours the renderer uses. */
+export const MATS = {
+  wood: { density: 0.0012, rest: 0.06, fric: 0.55, color: '#c98a4b', dark: '#9d6527', light: '#e2ab6d' },
+  steel: { density: 0.0028, rest: 0.16, fric: 0.32, color: '#8d9bb0', dark: '#5f6d84', light: '#b6c3d6' },
+  rubber: { density: 0.0009, rest: 0.72, fric: 0.5, color: '#e5534b', dark: '#b23a33', light: '#ff7a6e' },
+  stone: { density: 0.0022, rest: 0.04, fric: 0.65, color: '#9a938a', dark: '#6f6862', light: '#c0b8ae' },
 };
 
 export const PALETTE = {
-  skyTop: '#1c2b4a',
-  skyBottom: '#3d5a80',
-  ground: '#5a4632',
-  groundTop: '#7a5c40',
-  gap: '#101623',
-  panel: '#202634',
-  panelEdge: '#39415a',
-  text: '#eef1f5',
-  muted: '#9aa3b5',
-  accent: '#f2c94c',
-  danger: '#e5534b',
+  skyTop: '#1d2f4a',
+  skyMid: '#33507a',
+  skyLow: '#7d9cc4',
+  hillFar: '#2c4a6e',
+  hillNear: '#24405f',
+  sun: '#ffd166',
+  ground: '#5b4632',
+  groundTop: '#7fb069',
+  river: '#3f8fbf',
+  riverDeep: '#2a6a94',
+  ink: '#f4efe6',
+  dim: '#b9c4d4',
+  accent: '#ffb703',
+  danger: '#ef476f',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif';
 
-/** Where the best score is kept between visits (this browser only). */
 export const BEST_KEY = 'gravity-yard.best';
 export const LANG_KEY = 'gravity-yard.lang';
