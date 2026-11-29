@@ -1,56 +1,72 @@
-// Pointer + keyboard input for the canvas. Pointer positions are reported in
-// world coordinates; the game decides what each press means for the active tool.
-export const ACTION_PAUSE = 1;
-export const ACTION_CONFIRM = 2;
+// Pointer and keyboard input: the game polls this every frame, so a press
+// is never lost between frames and a key held down keeps working.
 
-export function createInput(canvas, toWorld) {
-  const pointers = new Map();
+export const ACT_PAUSE = 1;
+export const ACT_CONFIRM = 2;
+
+export function makeInput(canvas, toWorld) {
   const keys = new Set();
+  const pressed = new Set();
+  let pointer = null;
+  let down = false;
+  let clicked = false;
   let actions = 0;
-  let downAt = null;
 
-  function pos(e) {
-    return toWorld(e.clientX, e.clientY);
+  function posOf(e) {
+    const rect = canvas.getBoundingClientRect();
+    return toWorld(e.clientX - rect.left, e.clientY - rect.top);
   }
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
-    const p = pos(e);
-    pointers.set(e.pointerId, p);
-    downAt = { x: p.x, y: p.y, t: performance.now() };
-    actions |= ACTION_CONFIRM;
+    down = true;
+    clicked = true;
+    pointer = posOf(e);
+    actions |= ACT_CONFIRM;
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pos(e));
+    pointer = posOf(e);
   });
-  function up(e) {
-    pointers.delete(e.pointerId);
-    if (pointers.size === 0) downAt = null;
-  }
-  canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
+  const release = () => { down = false; };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
-    keys.add(e.key.toLowerCase());
-    if (e.key === ' ' || e.key.toLowerCase() === 'p') actions |= ACTION_PAUSE;
-    if (e.key === 'Enter') actions |= ACTION_CONFIRM;
+    const k = e.key.toLowerCase();
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    if (!e.repeat) {
+      pressed.add(k);
+      if (k === ' ' || k === 'enter') actions |= ACT_PAUSE;
+      if (k === 'enter') actions |= ACT_CONFIRM;
+    }
+    keys.add(k);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
 
   return {
+    pointer: () => pointer,
+    isDown: () => down,
+    key: (k) => keys.has(k.toLowerCase()),
+    wasPressed(k) {
+      const hit = pressed.has(k.toLowerCase());
+      if (hit) pressed.delete(k.toLowerCase());
+      return hit;
+    },
     takeActions() {
       const a = actions;
       actions = 0;
       return a;
     },
-    pointer() {
-      const list = [...pointers.values()];
-      return list.length ? list[list.length - 1] : null;
+    takeClick() {
+      const c = clicked;
+      clicked = false;
+      return c;
     },
-    isDown() { return pointers.size > 0; },
-    downPoint() { return downAt; },
-    key(name) { return keys.has(name.toLowerCase()); },
+    clearPressed() {
+      pressed.clear();
+    },
   };
 }
