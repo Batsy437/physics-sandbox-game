@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gravity Yard · 重力工坊 — physics sandbox</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="Gravity Yard: a physics sandbox. Build towers, bridges and cars, then knock them down."></canvas>
+
+  <header class="hud">
+    <div class="brand">
+      <div class="brand-name" id="game-title">重力工坊</div>
+      <div class="brand-sub" id="game-subtitle">Gravity Yard · 搭起来，再推倒它</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="stat-label" id="label-score">分数</span><span class="stat-value" id="score">0</span></div>
+      <div class="stat"><span class="stat-label" id="label-best">最佳</span><span class="stat-value" id="best">0</span></div>
+      <div class="stat"><span class="stat-label" id="label-parts">零件</span><span class="stat-value" id="parts">0</span></div>
+    </div>
+    <div class="hud-buttons">
+      <button id="btn-pause" class="btn" type="button">暂停</button>
+      <button id="btn-reset" class="btn" type="button">重开</button>
+      <button id="btn-sound" class="btn" type="button">音效</button>
+      <button id="btn-lang" class="btn" type="button">EN</button>
+    </div>
+  </header>
+
+  <aside class="toolbar" aria-label="Tools">
+    <div class="toolbar-group">
+      <div class="group-title" id="tools-title">工具</div>
+      <button class="tool active" data-tool="grab" type="button"><span class="tool-icon">✋</span><span class="tool-name">抓取</span><span class="tool-key">1</span></button>
+      <button class="tool" data-tool="ball" type="button"><span class="tool-icon">●</span><span class="tool-name">圆球</span><span class="tool-key">2</span></button>
+      <button class="tool" data-tool="box" type="button"><span class="tool-icon">■</span><span class="tool-name">方块</span><span class="tool-key">3</span></button>
+      <button class="tool" data-tool="plank" type="button"><span class="tool-icon">▬</span><span class="tool-name">木板</span><span class="tool-key">4</span></button>
+      <button class="tool" data-tool="wheel" type="button"><span class="tool-icon">◎</span><span class="tool-name">轮子</span><span class="tool-key">5</span></button>
+      <button class="tool" data-tool="bomb" type="button"><span class="tool-icon">💣</span><span class="tool-name">炸弹</span><span class="tool-key">6</span></button>
+      <button class="tool" data-tool="erase" type="button"><span class="tool-icon">⌫</span><span class="tool-name">删除</span><span class="tool-key">7</span></button>
+    </div>
+    <div class="toolbar-group">
+      <div class="group-title" id="presets-title">一键搭建</div>
+      <button class="tool preset" data-preset="tower" type="button"><span class="tool-icon">🗼</span><span class="tool-name">高塔</span></button>
+      <button class="tool preset" data-preset="bridge" type="button"><span class="tool-icon">🌉</span><span class="tool-name">搭桥</span></button>
+      <button class="tool preset" data-preset="domino" type="button"><span class="tool-icon">🎲</span><span class="tool-name">多米诺</span></button>
+      <button class="tool preset" data-preset="car" type="button"><span class="tool-icon">🚗</span><span class="tool-name">小车</span></button>
+      <button class="tool preset" id="btn-clear" type="button"><span class="tool-icon">🧹</span><span class="tool-name">清空</span></button>
+    </div>
+    <div class="toolbar-group">
+      <div class="group-title" id="label-gravity">重力</div>
+      <div class="gravity-row">
+        <button class="grav" data-grav="moon" type="button">月球</button>
+        <button class="grav active" data-grav="earth" type="button">地球</button>
+        <button class="grav" data-grav="jupiter" type="button">木星</button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="challenges" aria-label="Challenges">
+    <div class="group-title" id="challenges-title">挑战</div>
+    <div class="challenge" id="ch-tower">
+      <div class="challenge-head"><span id="ch-tower-name">推倒高塔</span><span class="challenge-state" id="ch-tower-state">0%</span></div>
+      <div class="challenge-desc" id="ch-tower-desc">让高塔倒下 4 块</div>
+      <div class="bar"><div class="fill" id="ch-tower-fill"></div></div>
+    </div>
+    <div class="challenge" id="ch-bridge">
+      <div class="challenge-head"><span id="ch-bridge-name">搭桥过河</span><span class="challenge-state" id="ch-bridge-state">0%</span></div>
+      <div class="challenge-desc" id="ch-bridge-desc">让一个球滚过河对岸</div>
+      <div class="bar"><div class="fill" id="ch-bridge-fill"></div></div>
+    </div>
+    <div class="challenge" id="ch-domino">
+      <div class="challenge-head"><span id="ch-domino-name">多米诺</span><span class="challenge-state" id="ch-domino-state">0%</span></div>
+      <div class="challenge-desc" id="ch-domino-desc">推倒 6 块多米诺</div>
+      <div class="bar"><div class="fill" id="ch-domino-fill"></div></div>
+    </div>
+  </section>
+
+  <footer class="help"><span id="help-text">鼠标拖动抓取 · 点击放置零件 · A / D 开小车 · 空格暂停 · R 重开 · 1–7 切换工具</span></footer>
+  <p id="status" role="status" aria-live="polite"></p>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
