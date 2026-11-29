@@ -1,0 +1,7 @@
+out/
+node_modules/
+screenshots/*.png
+dbg*.mjs
+phys-test*.mjs
+shoot.mjs
+fetch-shots.py
